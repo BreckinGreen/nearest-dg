@@ -100,10 +100,49 @@ const CITIES=[
 ["Lawrenceburg","35.2500,-87.3274,N Locust Ave;35.2459,-87.3653,W Gaines St;35.2245,-87.3351,S Locust Ave;35.2668,-87.3207,N Locust Ave (north);35.2235,-87.4037,W Point Rd;35.2235,-87.2496,Pulaski Hwy"]
 ];
 const STORES=[];
-CITIES.forEach(([city,rows])=>rows.split(";").forEach(r=>{const p=r.split(",");STORES.push({lat:+p[0],lon:+p[1],street:p[2],city})}));
+CITIES.forEach(([city,rows])=>rows.split(";").forEach(r=>{const p=r.split(",");STORES.push({lat:+p[0],lon:+p[1],street:p[2],city,state:"TN"})}));
 const RAD=Math.PI/180,EARTH_MI=3958.8;
 const $=id=>document.getElementById(id);
 let here=null,heading=null,watchId=null,lastNearest=null,arrived=false,rotDial=0,rotArrow=0,queued=false,listening=false;
+let liveStores=[],fetchCenter=null,fetching=false,lastFail=0,baseLabel="GPS";
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+const FETCH_RADIUS_M=40000,REFETCH_MI=8,USE_LIVE_MI=22;
+function activeStores(){return liveStores.length&&fetchCenter&&here&&miles(here.lat,here.lon,fetchCenter.lat,fetchCenter.lon)<USE_LIVE_MI?liveStores:STORES}
+async function loadFromOsm(c){
+  const around="(around:"+FETCH_RADIUS_M+","+c.lat+","+c.lon+")";
+  const query='[out:json][timeout:20];(nwr["brand:wikidata"="Q145168"]'+around+';nwr["name"~"^Dollar General",i]'+around+';);out center tags;';
+  let lastError=new Error("no endpoint");
+  for(const url of OVERPASS){
+    try{
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),18000);
+      const res=await fetch(url,{method:"POST",body:"data="+encodeURIComponent(query),signal:ctl.signal,headers:{"Content-Type":"application/x-www-form-urlencoded"}});
+      clearTimeout(timer);
+      if(!res.ok)throw new Error("HTTP "+res.status);
+      const json=await res.json(),seen=new Set(),out=[];
+      for(const el of json.elements||[]){
+        const la=el.lat!=null?el.lat:el.center&&el.center.lat,lo=el.lon!=null?el.lon:el.center&&el.center.lon,t=el.tags||{};
+        if(la==null||lo==null||/distribution|warehouse|headquarters/i.test(t.name||""))continue;
+        const key=la.toFixed(3)+","+lo.toFixed(3);
+        if(seen.has(key))continue;seen.add(key);
+        out.push({lat:la,lon:lo,street:[t["addr:housenumber"],t["addr:street"]].filter(Boolean).join(" ")||t.name||"Dollar General",city:t["addr:city"]||"",state:t["addr:state"]||""});
+      }
+      return out;
+    }catch(e){lastError=e}
+  }
+  throw lastError;
+}
+async function maybeFetch(){
+  if(fetching||!here||Date.now()-lastFail<60000)return;
+  if(fetchCenter&&miles(here.lat,here.lon,fetchCenter.lat,fetchCenter.lon)<REFETCH_MI)return;
+  fetching=true;
+  const center={lat:here.lat,lon:here.lon};
+  try{
+    const list=await loadFromOsm(center);
+    if(list.length){liveStores=list;fetchCenter=center;try{localStorage.setItem("dgCache",JSON.stringify({center,time:Date.now(),list}))}catch(e){}}
+    else lastFail=Date.now();
+  }catch(e){lastFail=Date.now()}
+  fetching=false;queue();
+}
 
 function miles(a,b,c,d){const x=(c-a)*RAD,y=(d-b)*RAD,h=Math.sin(x/2)**2+Math.cos(a*RAD)*Math.cos(c*RAD)*Math.sin(y/2)**2;return 2*EARTH_MI*Math.asin(Math.sqrt(h))}
 function bearing(a,b,c,d){const y=Math.sin((d-b)*RAD)*Math.cos(c*RAD),x=Math.cos(a*RAD)*Math.sin(c*RAD)-Math.sin(a*RAD)*Math.cos(c*RAD)*Math.cos((d-b)*RAD);return(Math.atan2(y,x)/RAD+360)%360}
@@ -114,13 +153,14 @@ function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function update(){
   queued=false;
   if(!here)return;
-  const ranked=STORES.map(s=>({s,d:miles(here.lat,here.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,4);
+  maybeFetch();const pool=activeStores(),usingLive=pool!==STORES;const ranked=pool.map(s=>({s,d:miles(here.lat,here.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,4);
   const near=ranked[0],f=fmt(near.d),atStore=near.d*5280<120;
   $("dv").textContent=f.v;$("du").textContent=f.u;
+  $("pt").textContent=baseLabel+(usingLive?" · live data":fetching?" · loading stores…":" · sample data");
   $("store").textContent=atStore?"You’re here":near.s.street;
-  $("sub").textContent=near.d>60?"Closest store in the Tennessee snapshot. You may be outside it.":near.s.city+", TN";
+  $("sub").textContent=(!usingLive&&near.d>60)?"Closest store in the offline sample. Waiting for live store data…":[near.s.city,near.s.state].filter(Boolean).join(", ");
   const list=$("list");list.textContent="";
-  ranked.slice(1).forEach(r=>{const row=document.createElement("div");row.className="row";const a=document.createElement("span"),b=document.createElement("span"),g=fmt(r.d);a.textContent=r.s.street+", "+r.s.city;b.textContent=g.v+" "+g.u;row.append(a,b);list.append(row)});
+  ranked.slice(1).forEach(r=>{const row=document.createElement("div");row.className="row";const a=document.createElement("span"),b=document.createElement("span"),g=fmt(r.d);a.textContent=[r.s.street,r.s.city].filter(Boolean).join(", ");b.textContent=g.v+" "+g.u;row.append(a,b);list.append(row)});
   list.hidden=false;
   const h=heading||0;
   rotDial=turn(rotDial,-h);rotArrow=turn(rotArrow,bearing(here.lat,here.lon,near.s.lat,near.s.lon)-h);
@@ -150,18 +190,19 @@ $("cmp").onclick=async()=>{
   listen();$("cmp").textContent="Waiting for compass…";
 };
 
-function setLive(on,label){$("pill").classList.toggle("live",on);$("pt").textContent=label}
+function setLive(on,label){baseLabel=label;$("pill").classList.toggle("live",on);$("pt").textContent=label}
 function fail(msg){
   if(watchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId);watchId=null}
   $("err").textContent=msg;$("err").hidden=false;
-  if(!here){$("store").textContent="No location yet";$("sub").textContent="";setLive(false,"No GPS")}
+  setLive(false,here?"Manual":"No GPS");
+  if(!here){$("store").textContent="No location yet";$("sub").textContent=""}
   openSheet();
 }
 function startGps(){
   if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
   if(!navigator.geolocation){fail("Location isn’t available here. Pick a city instead.");return}
   try{
-    watchId=navigator.geolocation.watchPosition(p=>{here={lat:p.coords.latitude,lon:p.coords.longitude};$("err").hidden=true;setLive(true,"GPS live");queue()},
+    watchId=navigator.geolocation.watchPosition(p=>{here={lat:p.coords.latitude,lon:p.coords.longitude};$("err").hidden=true;setLive(true,"GPS");queue()},
       e=>fail(e&&e.code===1?"Location is blocked for this page. Allow location for Claude (or your browser) in your phone’s settings, then tap Use my GPS again. If it still fails, make sure this page is open in Safari over https.":"Couldn’t get a GPS fix. Try again outdoors, or pick a city."),
       {enableHighAccuracy:true,maximumAge:4000,timeout:20000});
   }catch(e){fail("Location isn’t available here. Pick a city instead.")}
@@ -175,13 +216,14 @@ CITIES.forEach(([city])=>{
     const list=STORES.filter(s=>s.city===city);
     if(watchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId);watchId=null}
     here={lat:list.reduce((t,s)=>t+s.lat,0)/list.length,lon:list.reduce((t,s)=>t+s.lon,0)/list.length};
-    setLive(false,"Center of "+city);closeSheet();queue();
+    setLive(false,"Manual");closeSheet();queue();
   };
   $("chips").append(b);
 });
 $("pick").onclick=()=>{buzz(10);openSheet()};
 $("usegps").onclick=()=>{buzz(10);$("err").hidden=true;closeSheet();setLive(false,"Locating…");startGps()};
 $("sheet").addEventListener("click",e=>{if(e.target===$("sheet"))closeSheet()});
+try{const c=JSON.parse(localStorage.getItem("dgCache")||"null");if(c&&c.list&&c.list.length&&Date.now()-c.time<6048e5){liveStores=c.list;fetchCenter=c.center}}catch(e){}
 listen();startGps();
 </script>
 </body></html>
