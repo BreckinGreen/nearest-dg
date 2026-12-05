@@ -67,6 +67,7 @@ svg{width:min(62vw,38dvh,250px);height:auto;overflow:visible}
 <a class="btn go" id="go" target="_blank" rel="noopener" hidden>Get directions</a>
 <button class="btn" id="cmp">Enable compass</button>
 <button class="btn" id="pick">Pick a city</button>
+<button class="btn" id="add">Add store here</button>
 </div>
 </div>
 <div class="sheet" id="sheet" hidden><div class="panel">
@@ -95,7 +96,10 @@ const CITIES=[
 ["Tullahoma","35.3611,-86.2126,W Lincoln St;35.3699,-86.1988,E Lincoln St;35.3856,-86.2360,N Jackson St;35.3031,-86.2263,Old Tullahoma Rd"],
 ["Dyersburg","36.0312,-89.3768,E Court St;36.0556,-89.3815,US-51;36.0356,-89.3999,Forrest St;36.0344,-89.4377,TN-104;36.0536,-89.3662,TN-3;35.9757,-89.3915,TN-210"],
 ["Greeneville","36.1797,-82.8067,E Andrew Johnson Hwy;36.1499,-82.8529,W Main St;36.1603,-82.8226,W Bernard Ave;36.1628,-82.8360,W Summer St;36.1702,-82.8135,Tusculum Blvd;36.0718,-82.8681,Victory Blvd"],
-["Sevierville","35.8603,-83.5689,Parkway;35.9119,-83.5818,Winfield Dunn Pkwy;35.8764,-83.4832,Newport Hwy;35.8617,-83.6205,Chapman Hwy;35.8625,-83.5053,Old Newport Hwy;35.8490,-83.5349,Medical Park Ct"],
+["Sevierville","35.8603,-83.5689,Parkway;35.9119,-83.5818,Winfield Dunn Pkwy;35.8764,-83.4832,Newport Hwy;35.8617,-83.6205,Chapman Hwy;35.8625,-83.5053,Old Newport Hwy;35.8490,-83.5349,Medical Park Ct;35.8902,-83.4449,2670 Newport Hwy;35.8476,-83.4106,3175 Jones Cove Rd"],
+["Dandridge","36.0185,-83.4239,1020 TN-92 S;35.9715,-83.5364,1210 Douglas Dam Rd"],
+["Newport","35.9683,-83.2642,107 US-411"],
+["Pigeon Forge","35.7955,-83.5650,2970 Parkway;35.7952,-83.5936,730 Wears Valley Rd"],
 ["Union City","36.4123,-89.0597,S 1st St;36.4353,-89.0216,Nailling Dr;36.4644,-89.2635,W Hwy 22;36.4121,-89.0307,E Reelfoot Ave;36.4413,-89.1249,TN-22"],
 ["Lawrenceburg","35.2500,-87.3274,N Locust Ave;35.2459,-87.3653,W Gaines St;35.2245,-87.3351,S Locust Ave;35.2668,-87.3207,N Locust Ave (north);35.2235,-87.4037,W Point Rd;35.2235,-87.2496,Pulaski Hwy"]
 ];
@@ -105,9 +109,19 @@ const RAD=Math.PI/180,EARTH_MI=3958.8;
 const $=id=>document.getElementById(id);
 let here=null,heading=null,watchId=null,lastNearest=null,arrived=false,rotDial=0,rotArrow=0,queued=false,listening=false;
 let liveStores=[],fetchCenter=null,fetching=false,lastFail=0,baseLabel="GPS";
+let userStores=[],poolVersion=0,poolKey="",poolCache=[],liveInRange=false,fromGps=false,lastAdded=null,undoTimer=null;
 const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
 const FETCH_RADIUS_M=40000,REFETCH_MI=8,USE_LIVE_MI=22;
-function activeStores(){return liveStores.length&&fetchCenter&&here&&miles(here.lat,here.lon,fetchCenter.lat,fetchCenter.lon)<USE_LIVE_MI?liveStores:STORES}
+function activeStores(){
+  liveInRange=!!(liveStores.length&&fetchCenter&&here&&miles(here.lat,here.lon,fetchCenter.lat,fetchCenter.lon)<USE_LIVE_MI);
+  const key=poolVersion+"|"+liveInRange;
+  if(key===poolKey)return poolCache;
+  const merged=[];
+  for(const list of [userStores,liveInRange?liveStores:[],STORES])for(const s of list){
+    if(!merged.some(m=>Math.abs(m.lat-s.lat)<0.001&&Math.abs(m.lon-s.lon)<0.0012))merged.push(s);
+  }
+  poolKey=key;poolCache=merged;return merged;
+}
 async function loadFromOsm(c){
   const around="(around:"+FETCH_RADIUS_M+","+c.lat+","+c.lon+")";
   const query='[out:json][timeout:20];(nwr["brand:wikidata"="Q145168"]'+around+';nwr["name"~"^Dollar General",i]'+around+';);out center tags;';
@@ -138,7 +152,7 @@ async function maybeFetch(){
   const center={lat:here.lat,lon:here.lon};
   try{
     const list=await loadFromOsm(center);
-    if(list.length){liveStores=list;fetchCenter=center;try{localStorage.setItem("dgCache",JSON.stringify({center,time:Date.now(),list}))}catch(e){}}
+    if(list.length){liveStores=list;fetchCenter=center;poolVersion++;try{localStorage.setItem("dgCache",JSON.stringify({center,time:Date.now(),list}))}catch(e){}}
     else lastFail=Date.now();
   }catch(e){lastFail=Date.now()}
   fetching=false;queue();
@@ -153,7 +167,7 @@ function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function update(){
   queued=false;
   if(!here)return;
-  maybeFetch();const pool=activeStores(),usingLive=pool!==STORES;const ranked=pool.map(s=>({s,d:miles(here.lat,here.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,4);
+  maybeFetch();const pool=activeStores(),usingLive=liveInRange;const ranked=pool.map(s=>({s,d:miles(here.lat,here.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,4);
   const near=ranked[0],f=fmt(near.d),atStore=near.d*5280<120;
   $("dv").textContent=f.v;$("du").textContent=f.u;
   $("pt").textContent=baseLabel+(usingLive?" · live data":fetching?" · loading stores…":" · sample data");
@@ -202,7 +216,7 @@ function startGps(){
   if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
   if(!navigator.geolocation){fail("Location isn’t available here. Pick a city instead.");return}
   try{
-    watchId=navigator.geolocation.watchPosition(p=>{here={lat:p.coords.latitude,lon:p.coords.longitude};$("err").hidden=true;setLive(true,"GPS");queue()},
+    watchId=navigator.geolocation.watchPosition(p=>{here={lat:p.coords.latitude,lon:p.coords.longitude};fromGps=true;$("err").hidden=true;setLive(true,"GPS");queue()},
       e=>fail(e&&e.code===1?"Location is blocked for this page. Allow location for Claude (or your browser) in your phone’s settings, then tap Use my GPS again. If it still fails, make sure this page is open in Safari over https.":"Couldn’t get a GPS fix. Try again outdoors, or pick a city."),
       {enableHighAccuracy:true,maximumAge:4000,timeout:20000});
   }catch(e){fail("Location isn’t available here. Pick a city instead.")}
@@ -216,14 +230,26 @@ CITIES.forEach(([city])=>{
     const list=STORES.filter(s=>s.city===city);
     if(watchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId);watchId=null}
     here={lat:list.reduce((t,s)=>t+s.lat,0)/list.length,lon:list.reduce((t,s)=>t+s.lon,0)/list.length};
-    setLive(false,"Manual");closeSheet();queue();
+    fromGps=false;setLive(false,"Manual");closeSheet();queue();
   };
   $("chips").append(b);
 });
+function saveUser(){poolVersion++;try{localStorage.setItem("dgUser",JSON.stringify(userStores))}catch(e){}}
+function resetAdd(){$("add").textContent="Add store here";lastAdded=null;clearTimeout(undoTimer)}
+$("add").onclick=()=>{
+  buzz(15);
+  if(lastAdded){userStores=userStores.filter(s=>s!==lastAdded);saveUser();resetAdd();queue();return}
+  if(!here||!fromGps){$("add").textContent="Needs live GPS";setTimeout(resetAdd,1800);return}
+  if(activeStores().some(s=>miles(here.lat,here.lon,s.lat,s.lon)*5280<150)){$("add").textContent="Already listed";setTimeout(resetAdd,1800);return}
+  lastAdded={lat:here.lat,lon:here.lon,street:"Store you added",city:"",state:""};
+  userStores.push(lastAdded);saveUser();$("add").textContent="Added · tap to undo";queue();
+  undoTimer=setTimeout(resetAdd,6000);
+};
 $("pick").onclick=()=>{buzz(10);openSheet()};
 $("usegps").onclick=()=>{buzz(10);$("err").hidden=true;closeSheet();setLive(false,"Locating…");startGps()};
 $("sheet").addEventListener("click",e=>{if(e.target===$("sheet"))closeSheet()});
 try{const c=JSON.parse(localStorage.getItem("dgCache")||"null");if(c&&c.list&&c.list.length&&Date.now()-c.time<6048e5){liveStores=c.list;fetchCenter=c.center}}catch(e){}
+try{const u=JSON.parse(localStorage.getItem("dgUser")||"[]");if(Array.isArray(u))userStores=u.filter(x=>x&&typeof x.lat==="number"&&typeof x.lon==="number")}catch(e){}
 listen();startGps();
 </script>
 </body></html>
