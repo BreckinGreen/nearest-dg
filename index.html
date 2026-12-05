@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>Nearest DG</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nearest DG">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#FFC20E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%23FFC20E'/%3E%3Cpath d='M90 34 L124 130 L90 112 L56 130Z' fill='%2315130C'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%23FFC20E'/%3E%3Cpath d='M90 34 L124 130 L90 112 L56 130Z' fill='%2315130C'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#F5F1E6;--ink:#17150F;--mut:#6D685A;--card:#fff;--line:#DDD6C2;--acc:#FFC20E;--accink:#15130C;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F0E0A;--ink:#F4F0E4;--mut:#9A9482;--card:#1B1913;--line:#2E2B20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0F0E0A;--ink:#F4F0E4;--mut:#9A9482;--card:#1B1913;--line:#2E2B20;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{height:100%;margin:0;overscroll-behavior:none;touch-action:manipulation}
+body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.app{height:100%;max-width:480px;margin:0 auto;padding:12px 20px 14px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:800}
+h1 b{background:var(--acc);color:var(--accink);padding:3px 8px;border-radius:6px;margin-right:8px}
+.pill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.live .dot{background:#2BB673;animation:pulse 1.6s infinite}
+main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+svg{width:min(62vw,38dvh,250px);height:auto;overflow:visible}
+.dial,.arr{transform-origin:120px 120px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.dist{font-size:clamp(52px,16vw,76px);font-weight:800;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.dist small{font-size:.36em;letter-spacing:0;margin-left:6px;color:var(--mut);font-weight:700}
+.store{font-weight:700;font-size:18px}.sub{color:var(--mut);font-size:14px;min-height:20px}
+.pop{animation:pop .42s}
+.list{width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:2px 14px;margin-top:4px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-size:14px;border-top:1px solid var(--line);text-align:left}
+.row:first-child{border-top:0}.row span:last-child{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;transition:transform .12s,filter .12s}
+.btn:active{transform:scale(.95);filter:brightness(.92)}
+.go{grid-column:1/-1;background:var(--acc);color:var(--accink);border:0;font-size:17px}
+[hidden]{display:none!important}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;z-index:5}
+.panel{background:var(--bg);width:100%;max-width:480px;margin:0 auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));max-height:72dvh;overflow:auto;animation:up .25s ease-out}
+.panel h2{margin:0 0 4px;font-size:17px}.panel p{margin:0 0 12px;color:var(--mut);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px system-ui,sans-serif;transition:transform .12s}
+.chip:active{transform:scale(.94)}
+.panel .btn{width:100%}.err{color:#D6452B;font-size:14px;font-weight:600;margin:0 0 12px}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(43,182,115,.0);opacity:.5}}
+@keyframes pop{40%{transform:scale(1.07)}}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+</style></head>
+<body>
+<div class="app">
+<header><h1><b>DG</b>Nearest</h1><div class="pill" id="pill"><i class="dot"></i><span id="pt">Locating…</span></div></header>
+<main>
+<svg viewBox="0 0 240 240" aria-hidden="true">
+<circle cx="120" cy="120" r="108" fill="var(--card)" stroke="var(--line)" stroke-width="2"/>
+<g class="dial" id="dial" font-size="15" font-weight="800" text-anchor="middle" fill="var(--mut)"><text x="120" y="32">N</text><text x="211" y="126">E</text><text x="120" y="219">S</text><text x="29" y="126">W</text></g>
+<g class="arr" id="arr"><path d="M120 50 L154 152 L120 134 L86 152Z" fill="var(--acc)" stroke="var(--accink)" stroke-width="5" stroke-linejoin="round"/></g>
+</svg>
+<div class="dist" aria-live="polite"><span id="dv">—</span><small id="du"></small></div>
+<div class="store" id="store">Finding your location…</div>
+<div class="sub" id="sub"></div>
+<div class="list" id="list" hidden></div>
+</main>
+<div class="bar">
+<a class="btn go" id="go" target="_blank" rel="noopener" hidden>Get directions</a>
+<button class="btn" id="cmp">Enable compass</button>
+<button class="btn" id="pick">Pick a city</button>
+</div>
+</div>
+<div class="sheet" id="sheet" hidden><div class="panel">
+<h2>Pick a city</h2><p>No GPS? Choose a Tennessee city and I’ll measure from its center.</p>
+<p class="err" id="err" hidden></p>
+<div class="chips" id="chips"></div>
+<button class="btn" id="usegps">Use my GPS</button>
+</div></div>
+<script>
+// Snapshot of Dollar General stores in Tennessee (Google Places). Not complete: a sample of about 120 stores across 22 cities.
+const CITIES=[
+["Memphis","35.0939,-90.0577,S Third St;35.1263,-89.9801,Central Ave;35.0885,-89.9656,Lamar Ave;35.1279,-90.0186,Lamar Ave W;35.0779,-90.0203,Elvis Presley Blvd"],
+["Nashville","36.1592,-86.7743,3rd Ave S;36.1987,-86.8397,Clarksville Pike;36.1799,-86.8115,Dr DB Todd Blvd;36.0495,-86.7156,Nolensville Rd;36.1629,-86.8496,Centennial Blvd"],
+["Knoxville","36.0610,-83.9784,E Emory Rd;35.9505,-83.9727,Sutherland Ave;35.9441,-84.0977,Middlebrook Pike;36.0198,-84.0561,Clinton Hwy;35.9176,-83.9321,Maryville Pike"],
+["Chattanooga","35.0348,-85.2726,McCallie Ave;35.0187,-85.3212,Broad St;35.0735,-85.2501,Dodson Ave;35.0548,-85.1462,Lee Hwy"],
+["Jackson","35.6383,-88.8224,Campbell St;35.6986,-88.8292,N Highland Ave;35.6135,-88.8131,S Royal St;35.6230,-88.8368,Hollywood Dr;35.5655,-88.8135,S Highland Ave"],
+["Johnson City","36.3243,-82.3622,N Roan St;36.3249,-82.3336,S Broadway St;36.3080,-82.3416,S Roan St;36.2978,-82.3015,Okolona Rd;36.3580,-82.3693,E Oakland Ave"],
+["Clarksville","36.4413,-87.3709,State Hwy 48;36.4682,-87.3886,TN-149;36.5001,-87.2349,Hwy 41A S;36.5214,-87.2361,TN-76;36.5525,-87.3277,Wylma Van Allen Pl"],
+["Murfreesboro","35.8724,-86.3899,W Northfield Blvd;35.8553,-86.3985,Medical Center Pkwy;35.8817,-86.4213,N Thompson Ln;35.8724,-86.4809,Manson Pike;35.8578,-86.3457,Halls Hill Pike"],
+["Cookeville","36.1068,-85.4429,Hwy 70 E;36.1662,-85.5151,W Broad St;36.1602,-85.5251,W Jackson St;36.1137,-85.5074,S Jefferson Ave;36.1590,-85.5018,N Jefferson Ave"],
+["Columbia","35.5875,-87.0341,James Campbell Blvd;35.7053,-86.9764,Nashville Hwy;35.6292,-87.1058,Williamsport Pike;35.6002,-87.0642,S James Campbell Blvd;35.6204,-87.0820,Hampshire Pike"],
+["Franklin","35.9324,-86.8801,Hillsboro Rd;35.9172,-86.8291,Murfreesboro Rd"],
+["Kingsport","36.5490,-82.4436,Memorial Blvd;36.5614,-82.5681,Lynn Garden Dr;36.5471,-82.5201,E Stone Dr;36.5066,-82.5553,John B Dennis Hwy;36.4725,-82.5443,Rock Springs Rd;36.5624,-82.5486,Bloomingdale Pike"],
+["Cleveland","35.2240,-84.8842,Georgetown Rd;35.1825,-84.8171,Michigan Ave;35.1471,-84.8314,Waterlevel Hwy;35.1615,-84.8860,Grove Ave;35.2136,-84.8330,N Lee Hwy;35.1871,-84.8722,Keith St"],
+["Lebanon","36.2185,-86.3316,W Main St;36.2091,-86.2973,W Main St (east);36.2346,-86.4290,TN-109;36.2122,-86.3160,W Main St (mid);36.2282,-86.2892,Hunters Point Pike;36.2129,-86.2678,Carthage Hwy"],
+["Tullahoma","35.3611,-86.2126,W Lincoln St;35.3699,-86.1988,E Lincoln St;35.3856,-86.2360,N Jackson St;35.3031,-86.2263,Old Tullahoma Rd"],
+["Dyersburg","36.0312,-89.3768,E Court St;36.0556,-89.3815,US-51;36.0356,-89.3999,Forrest St;36.0344,-89.4377,TN-104;36.0536,-89.3662,TN-3;35.9757,-89.3915,TN-210"],
+["Greeneville","36.1797,-82.8067,E Andrew Johnson Hwy;36.1499,-82.8529,W Main St;36.1603,-82.8226,W Bernard Ave;36.1628,-82.8360,W Summer St;36.1702,-82.8135,Tusculum Blvd;36.0718,-82.8681,Victory Blvd"],
+["Sevierville","35.8603,-83.5689,Parkway;35.9119,-83.5818,Winfield Dunn Pkwy;35.8764,-83.4832,Newport Hwy;35.8617,-83.6205,Chapman Hwy;35.8625,-83.5053,Old Newport Hwy;35.8490,-83.5349,Medical Park Ct"],
+["Union City","36.4123,-89.0597,S 1st St;36.4353,-89.0216,Nailling Dr;36.4644,-89.2635,W Hwy 22;36.4121,-89.0307,E Reelfoot Ave;36.4413,-89.1249,TN-22"],
+["Lawrenceburg","35.2500,-87.3274,N Locust Ave;35.2459,-87.3653,W Gaines St;35.2245,-87.3351,S Locust Ave;35.2668,-87.3207,N Locust Ave (north);35.2235,-87.4037,W Point Rd;35.2235,-87.2496,Pulaski Hwy"]
+];
+const STORES=[];
+CITIES.forEach(([city,rows])=>rows.split(";").forEach(r=>{const p=r.split(",");STORES.push({lat:+p[0],lon:+p[1],street:p[2],city})}));
+const RAD=Math.PI/180,EARTH_MI=3958.8;
+const $=id=>document.getElementById(id);
+let here=null,heading=null,watchId=null,lastNearest=null,arrived=false,rotDial=0,rotArrow=0,queued=false,listening=false;
+
+function miles(a,b,c,d){const x=(c-a)*RAD,y=(d-b)*RAD,h=Math.sin(x/2)**2+Math.cos(a*RAD)*Math.cos(c*RAD)*Math.sin(y/2)**2;return 2*EARTH_MI*Math.asin(Math.sqrt(h))}
+function bearing(a,b,c,d){const y=Math.sin((d-b)*RAD)*Math.cos(c*RAD),x=Math.cos(a*RAD)*Math.sin(c*RAD)-Math.sin(a*RAD)*Math.cos(c*RAD)*Math.cos((d-b)*RAD);return(Math.atan2(y,x)/RAD+360)%360}
+function fmt(mi){const ft=mi*5280;if(ft<528)return{v:String(Math.round(ft/10)*10),u:"ft"};return{v:mi<10?mi.toFixed(2):mi.toFixed(1),u:"mi"}}
+function turn(cur,target){return cur+(((target-cur+540)%360)-180)}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+
+function update(){
+  queued=false;
+  if(!here)return;
+  const ranked=STORES.map(s=>({s,d:miles(here.lat,here.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,4);
+  const near=ranked[0],f=fmt(near.d),atStore=near.d*5280<120;
+  $("dv").textContent=f.v;$("du").textContent=f.u;
+  $("store").textContent=atStore?"You’re here":near.s.street;
+  $("sub").textContent=near.d>60?"Closest store in the Tennessee snapshot. You may be outside it.":near.s.city+", TN";
+  const list=$("list");list.textContent="";
+  ranked.slice(1).forEach(r=>{const row=document.createElement("div");row.className="row";const a=document.createElement("span"),b=document.createElement("span"),g=fmt(r.d);a.textContent=r.s.street+", "+r.s.city;b.textContent=g.v+" "+g.u;row.append(a,b);list.append(row)});
+  list.hidden=false;
+  const h=heading||0;
+  rotDial=turn(rotDial,-h);rotArrow=turn(rotArrow,bearing(here.lat,here.lon,near.s.lat,near.s.lon)-h);
+  $("dial").style.transform="rotate("+rotDial+"deg)";$("arr").style.transform="rotate("+rotArrow+"deg)";
+  const go=$("go");go.href="https://www.google.com/maps/dir/?api=1&destination="+near.s.lat+","+near.s.lon;go.hidden=false;
+  if(lastNearest!==near.s){lastNearest=near.s;const el=$("dv").parentNode;el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop")}
+  if(atStore&&!arrived){arrived=true;buzz([20,40,20])}else if(near.d*5280>250)arrived=false;
+}
+function queue(){if(!queued){queued=true;requestAnimationFrame(update)}}
+
+function onOrient(e){
+  let h=null;
+  if(typeof e.webkitCompassHeading==="number")h=e.webkitCompassHeading;
+  else if(e.type==="deviceorientationabsolute"&&typeof e.alpha==="number")h=(360-e.alpha)%360;
+  if(h===null)return;
+  heading=h;$("cmp").hidden=true;queue();
+}
+function listen(){if(listening)return;listening=true;window.addEventListener("deviceorientationabsolute",onOrient,true);window.addEventListener("deviceorientation",onOrient,true)}
+$("cmp").onclick=async()=>{
+  buzz(10);
+  try{
+    if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
+      const r=await DeviceOrientationEvent.requestPermission();
+      if(r!=="granted"){$("cmp").textContent="Compass blocked";return}
+    }
+  }catch(e){$("cmp").textContent="Compass unavailable";return}
+  listen();$("cmp").textContent="Waiting for compass…";
+};
+
+function setLive(on,label){$("pill").classList.toggle("live",on);$("pt").textContent=label}
+function fail(msg){
+  if(watchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId);watchId=null}
+  $("err").textContent=msg;$("err").hidden=false;
+  if(!here){$("store").textContent="No location yet";$("sub").textContent="";setLive(false,"No GPS")}
+  openSheet();
+}
+function startGps(){
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
+  if(!navigator.geolocation){fail("Location isn’t available here. Pick a city instead.");return}
+  try{
+    watchId=navigator.geolocation.watchPosition(p=>{here={lat:p.coords.latitude,lon:p.coords.longitude};$("err").hidden=true;setLive(true,"GPS live");queue()},
+      e=>fail(e&&e.code===1?"Location is blocked for this page. Allow location for Claude (or your browser) in your phone’s settings, then tap Use my GPS again. If it still fails, make sure this page is open in Safari over https.":"Couldn’t get a GPS fix. Try again outdoors, or pick a city."),
+      {enableHighAccuracy:true,maximumAge:4000,timeout:20000});
+  }catch(e){fail("Location isn’t available here. Pick a city instead.")}
+}
+function openSheet(){$("sheet").hidden=false}
+function closeSheet(){$("sheet").hidden=true}
+CITIES.forEach(([city])=>{
+  const b=document.createElement("button");b.className="chip";b.textContent=city;
+  b.onclick=()=>{
+    buzz(10);
+    const list=STORES.filter(s=>s.city===city);
+    if(watchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId);watchId=null}
+    here={lat:list.reduce((t,s)=>t+s.lat,0)/list.length,lon:list.reduce((t,s)=>t+s.lon,0)/list.length};
+    setLive(false,"Center of "+city);closeSheet();queue();
+  };
+  $("chips").append(b);
+});
+$("pick").onclick=()=>{buzz(10);openSheet()};
+$("usegps").onclick=()=>{buzz(10);$("err").hidden=true;closeSheet();setLive(false,"Locating…");startGps()};
+$("sheet").addEventListener("click",e=>{if(e.target===$("sheet"))closeSheet()});
+listen();startGps();
+</script>
+</body></html>
